@@ -46,6 +46,10 @@ let PayloadTransaction = {
   }
 }
 
+enum Transaction {
+  Stay,
+}
+
 class Machine<S> {
   _state: S
   _payload: Object
@@ -72,7 +76,7 @@ class Machine<S> {
   fire(event: Any) {
     let new_state = self._update(self._state, event, self._payload)
 
-    if new_state != nil {
+    if new_state != Transaction.Stay {
       self._payload = self.transition(new_state, self._payload)
     }
   }
@@ -85,5 +89,6 @@ class Machine<S> {
 }
 
 export {
+  Transaction,
   Machine
 }

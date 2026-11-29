@@ -17,6 +17,8 @@
 
 import fsm from './state.cul'
 
+let Transaction = fsm.Transaction
+
 # Deterministic, random-access, 32-bit, fast hash function
 # created by Brian "Squirrel" Eiserloh ported to Culebra
 # http://eiserloh.net/noise/SquirrelNoise5.hpp
@@ -640,7 +642,7 @@ fn on_enter(state: Mode.Over, payload: Object) {
   })
 }
 
-fn update(state: Mode.Initial, event: Event.Tick, this: Object) -> Object? {
+fn update(state: Mode.Initial, event: Event.Tick, this: Object) -> Object {
   # Session state, alive across restarts.
   this.session = {
     interactive: IO.stdin_is_terminal(),
@@ -653,7 +655,7 @@ fn update(state: Mode.Initial, event: Event.Tick, this: Object) -> Object? {
   Mode.Title
 }
 
-fn update(state: Mode.Title, event: Event.Tick, this: Object) -> Object? {
+fn update(state: Mode.Title, event: Event.Tick, this: Object) -> Object {
   let start_input = fn () {
     this.session.interactive ? perform get_input_action_held() : true
   }
@@ -666,16 +668,14 @@ fn update(state: Mode.Title, event: Event.Tick, this: Object) -> Object? {
   let player_draw_y = Player.START_Y + idle_shift(this.title.start_frame, this.session.fc)
   perform draw_animation(this.title.rocci_anim, this.session.fc, Player.START_X, player_draw_y)
 
-  if (Canvas.key('escape')) {
-    return Mode.Final
+  cond {
+    Canvas.key('escape') => Mode.Final,
+    this.start_input() => Mode.Game,
+    _ => Transaction.Stay,
   }
-  if (this.start_input()) {
-    return Mode.Game
-  }
-  nil
 }
 
-fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object? {
+fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object {
   let flap_input = fn () {
     this.session.interactive
       ? perform get_input_action_held()
@@ -725,16 +725,14 @@ fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object? {
   this.game.world = this.game.world.shift_vp_right()
   this.game.game_fc += 1
 
-  if (Canvas.key('escape')) {
-    return Mode.Final
+  cond {
+    Canvas.key('escape') => Mode.Final,
+    hit || this.game.rocci.y >= 134.0 => Mode.Over,
+    _ => Transaction.Stay,
   }
-  if (hit || this.game.rocci.y >= 134.0) {
-    return Mode.Over
-  }
-  nil
 }
 
-fn update(state: Mode.Over, event: Event.Tick, this: Object) -> Object? {
+fn update(state: Mode.Over, event: Event.Tick, this: Object) -> Object {
   let restart_input = fn () {
     return true if !this.session.interactive
     perform get_input_alt_action_held()
@@ -757,18 +755,16 @@ fn update(state: Mode.Over, event: Event.Tick, this: Object) -> Object? {
   perform draw_game_over_info(this.over.last_game_score, this.session.high_score)
   perform draw_animation(this.over.hiscore_anim, this.session.fc, 64, 0) if this.over.new_high
 
-  if (Canvas.key('escape')) {
-    return Mode.Final
+  cond {
+    Canvas.key('escape') => Mode.Final,
+    this.restart_input() => Mode.Title,
+    _ => Transaction.Stay,
   }
-  if (this.restart_input()) {
-    return Mode.Title
-  }
-  nil
 }
 
-fn update(state: Mode.Final, event: Event.Tick, this: Object) {
+fn update(state: Mode.Final, event: Event.Tick, this: Object) -> Object {
   Canvas.quit()
-  nil
+  Transaction.Stay
 }
 
 class App {
