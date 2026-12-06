@@ -687,29 +687,28 @@ fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object {
   perform clear_screen(C1)
 
   let fc = this.game.game_fc
+  mut rocci_anim = nil
+  mut last_pipe_scored_idx = nil
+  mut score = nil
   let flap_inp_down = flap_input()
   let flap_pressed = !this.game.last_flap && flap_inp_down
   let flap: FlapData = if flap_pressed && this.game.rocci.flap_allowed(fc) {
-    this.game.rocci_anim = this.game.rocci_anim.reset(fc)
+    rocci_anim = this.game.rocci_anim.reset(fc)
     FlapData.Happened(fc)
   } else {
     FlapData.NoFlap
   }
 
-  this.game.last_flap = flap_inp_down
   perform play_sound("flap") if type_of(flap) == 'Happened'
 
   let pipes = PipesOnScreen(this.game.world)
+  let hit = this.game.rocci.collided(pipes.compute_bboxes())
   let last_pipe_scored_idx = pipes.last_passed(this.game.rocci)
+  let just_scored = last_pipe_scored_idx > this.game.last_pipe_scored_idx
 
-  this.game.rocci = this.game.rocci.update(flap)
-  this.game.ground_x = (this.game.ground_x - 1) % W
-
-  # Did we just score a point?
-  if last_pipe_scored_idx > this.game.last_pipe_scored_idx {
-    this.game.last_pipe_scored_idx = last_pipe_scored_idx
+  if just_scored {
     let new_score = Math.min(last_pipe_scored_idx + 1, 255)
-    this.game.score = {
+    score = {
       current: new_score,
       max: Math.max(new_score, this.game.score.max)
     }
@@ -723,12 +722,19 @@ fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object {
     pipes,
   )
 
-  let hit = this.game.rocci.collided(pipes.compute_bboxes())
   perform draw_animation(this.game.rocci_anim, fc, this.game.world.vp.to_vp(this.game.rocci.x), this.game.rocci.y.to_long())
   perform draw_game_info(this.game.score.current)
 
-  this.game.world = this.game.world.shift_vp_right()
-  this.game.game_fc += 1
+  this.game = {
+    game_fc: this.game.game_fc + 1,
+    last_flap: flap_inp_down,
+    rocci: this.game.rocci.update(flap),
+    ground_x: (this.game.ground_x - 1) % W,
+    rocci_anim: rocci_anim ?? this.game.rocci_anim,
+    world: this.game.world.shift_vp_right(),
+    last_pipe_scored_idx: just_scored ? last_pipe_scored_idx : this.game.last_pipe_scored_idx,
+    score: score ?? this.game.score,
+  }
 
   cond {
     Canvas.key('escape') => Mode.Final,
