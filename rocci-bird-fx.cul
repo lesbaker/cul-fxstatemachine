@@ -528,7 +528,7 @@ let draw_plants = fn (base_x, plants) {
   }
 }
 
-let draw_score = fn (score, base_x, y) {
+let draw_score = fn (score: Long, base_x, y) {
   let x = match score {
     ..10 => base_x + 8,
     ..100 => base_x + 4,
@@ -610,21 +610,23 @@ fn on_enter(state: Mode.Game, payload: Object) {
     mut rocci: Player(last_flap_frame: 0),
     mut rocci_anim: flap_anim(0),
     mut last_pipe_scored_idx: -1,
-    mut score: 0,
-    mut max_score: 0,
+    mut score: {
+      current: 0,
+      max: 0,
+    },
     mut ground_x: 0,
     mut last_flap: true,
   })
 }
 
 fn on_enter(state: Mode.Over, payload: Object) {
-  let new_high = payload.game.max_score > payload.session.high_score
+  let new_high = payload.game.score.max > payload.session.high_score
 
   perform save_high_score(payload.session.high_score) if new_high
   perform play_sound("death")
 
   let session = {...payload.session}
-  session.high_score = payload.game.max_score if new_high
+  session.high_score = payload.game.score.max if new_high
 
   payload.upsert('session', session)
   payload.upsert('over', {
@@ -635,7 +637,7 @@ fn on_enter(state: Mode.Over, payload: Object) {
       vel: payload.game.rocci.vel,
     ),
     rocci_anim: fall_anim(payload.session.fc),
-    last_game_score: payload.game.score,
+    last_game_score: payload.game.score.current,
     new_high: new_high,
     mut hiscore_anim: hiscore_anim(payload.session.fc),
     ground_x: payload.game.ground_x,
@@ -706,8 +708,11 @@ fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object {
   # Did we just score a point?
   if last_pipe_scored_idx > this.game.last_pipe_scored_idx {
     this.game.last_pipe_scored_idx = last_pipe_scored_idx
-    this.game.score = Math.min(last_pipe_scored_idx + 1, 255)
-    this.game.max_score = Math.max(this.game.score, this.game.max_score)
+    let new_score = Math.min(last_pipe_scored_idx + 1, 255)
+    this.game.score = {
+      current: new_score,
+      max: Math.max(new_score, this.game.score.max)
+    }
     perform play_sound("point")
   }
 
@@ -720,7 +725,7 @@ fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object {
 
   let hit = this.game.rocci.collided(pipes.compute_bboxes())
   perform draw_animation(this.game.rocci_anim, fc, this.game.world.vp.to_vp(this.game.rocci.x), this.game.rocci.y.to_long())
-  perform draw_game_info(this.game.score)
+  perform draw_game_info(this.game.score.current)
 
   this.game.world = this.game.world.shift_vp_right()
   this.game.game_fc += 1
