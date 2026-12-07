@@ -751,8 +751,6 @@ fn update(state: Mode.Over, event: Event.Tick, this: Object) -> Object {
   this.session = update_session(this.session)
   perform clear_screen(C1)
 
-  this.over.rocci = this.over.rocci.update_over()
-
   let pipes = PipesOnScreen(this.over.world)
 
   perform draw_background(
@@ -765,6 +763,17 @@ fn update(state: Mode.Over, event: Event.Tick, this: Object) -> Object {
 
   perform draw_game_over_info(this.over.last_game_score, this.session.high_score)
   perform draw_animation(this.over.hiscore_anim, this.session.fc, 64, 0) if this.over.new_high
+
+  this.over = {
+    rocci: this.over.rocci.update_over(),
+    world: this.over.world,
+    ground_x: this.over.ground_x,
+    rocci_anim: this.over.rocci_anim,
+    last_game_score: this.over.last_game_score,
+    high_score: this.session.high_score,
+    new_high: this.over.new_high,
+    hiscore_anim: this.over.hiscore_anim,
+  }
 
   cond {
     Canvas.key('escape') => Mode.Final,
