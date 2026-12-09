@@ -125,11 +125,9 @@ effect fn get_input_action_held()
 effect fn get_input_alt_action_held()
 effect fn clear_screen(color: Long)
 effect fn play_sound(sound_name: String)
-effect fn draw_animation(anim: Anim, fc: Long, x: Long, y: Long)
-effect fn draw_background(vp: Viewport, ground: Long, plants: Array, pipes: PipesOnScreen)
-effect fn draw_title_text()
-effect fn draw_game_info(score: Long)
-effect fn draw_game_over_info(score: Long, high_score: Long)
+effect fn draw_title_screen(session:Object, title: Object)
+effect fn draw_game_screen(game: Object, pipes: PipesOnScreen)
+effect fn draw_over_screen(session: Object, over: Object, pipes: PipesOnScreen)
 effect fn load_high_score()
 effect fn save_high_score(score: Long)
 
@@ -236,6 +234,12 @@ class Anim {
       oneshot: self.oneshot,
     )
   }
+}
+
+fn draw(anim: Anim, fc: Long, draw_x, draw_y) {
+  let render_frame: Long = anim.compute_frame(fc)
+  let cell: AnimCell = anims[anim.timeline].cell_at_frame(render_frame)
+  cell.sprite.draw_to_canvas(draw_x.to_long(), draw_y.to_long())
 }
 
 fn compute_frame(anim: Anim, fc: Long) -> Long {
@@ -537,6 +541,29 @@ let draw_score = fn (score: Long, base_x, y) {
   Canvas.text(to_string(score), x, y, C4)
 }
 
+let draw_background = fn (vp, ground, plants, pipes) {
+  pipes.draw(vp)
+  draw_ground(ground)
+  draw_plants(vp.x, plants)
+}
+
+let draw_title_text = fn() {
+  Canvas.text("Rocci Bird!!!", 32, 12, C4)
+  Canvas.text("Click to start!", 24, 72, C4)
+}
+
+let draw_game_over_info = fn (score: Long, high_score: Long) {
+  Canvas.rect(16, 52, 136, 32, C1)
+  Canvas.text("Game Over!", 44, 56, C4)
+  Canvas.text("Right to restart", 20, 72, C4)
+  Canvas.text("Art by Luke DeVault", 4, 151, C4)
+  Canvas.rect(66, 2, 28, 12, C1)
+  draw_score(score, 68, 4)
+  Canvas.rect(54, 18, 52, 12, C1)
+  Canvas.text("HS:", 57, 20, C4)
+  draw_score(high_score, 80, 20)
+}
+
 # --- high score ------------------------------------------------------------
 # The platform's per-user data directory, which is also the one directory the
 # Playground makes durable — so the score survives a reload in the browser and
@@ -664,11 +691,7 @@ fn update(state: Mode.Title, event: Event.Tick, this: Object) -> Object {
   this.session = update_session(this.session)
   perform clear_screen(C1)
 
-  perform draw_title_text()
-  let plants = this.title.world.plants()
-  perform draw_background(this.title.world.vp, 0, plants, PipesOnScreen())
-  let player_draw_y = Player.START_Y + idle_shift(this.title.start_frame, this.session.fc)
-  perform draw_animation(this.title.rocci_anim, this.session.fc, Player.START_X, player_draw_y)
+  perform draw_title_screen(this.session, this.title)
 
   cond {
     Canvas.key('escape') => Mode.Final,
@@ -715,15 +738,7 @@ fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object {
     perform play_sound("point")
   }
 
-  perform draw_background(
-    this.game.world.vp,
-    this.game.ground_x,
-    this.game.world.plants(),
-    pipes,
-  )
-
-  perform draw_animation(this.game.rocci_anim, fc, this.game.world.vp.to_vp(this.game.rocci.x), this.game.rocci.y.to_long())
-  perform draw_game_info(this.game.score.current)
+  perform draw_game_screen(this.game, pipes)
 
   this.game = {
     game_fc: this.game.game_fc + 1,
@@ -753,16 +768,7 @@ fn update(state: Mode.Over, event: Event.Tick, this: Object) -> Object {
 
   let pipes = PipesOnScreen(this.over.world)
 
-  perform draw_background(
-    this.over.world.vp,
-    this.over.ground_x,
-    this.over.world.plants(),
-    pipes,
-  )
-  perform draw_animation(this.over.rocci_anim, this.session.fc, this.over.world.vp.to_vp(this.over.rocci.x), this.over.rocci.y.to_long())
-
-  perform draw_game_over_info(this.over.last_game_score, this.session.high_score)
-  perform draw_animation(this.over.hiscore_anim, this.session.fc, 64, 0) if this.over.new_high
+  perform draw_over_screen(this.session, this.over, pipes)
 
   this.over = {
     rocci: this.over.rocci.update_over(),
@@ -842,37 +848,41 @@ class App {
       Audio.tone(**sound_args)
 
       resume()
-    } with draw_animation(anim, fc, draw_x, draw_y, resume) {
-      let render_frame: Long = anim.compute_frame(fc)
-      let cell: AnimCell = anims[anim.timeline].cell_at_frame(render_frame)
-      cell.sprite.draw_to_canvas(draw_x.to_long(), draw_y.to_long())
+    } with draw_title_screen(session, title, resume) {
+      let player_draw_y = Player.START_Y + idle_shift(title.start_frame, session.fc)
+
+      draw_title_text()
+      draw_background(title.world.vp, 0, title.world.plants(), PipesOnScreen())
+      title.rocci_anim.draw(session.fc, Player.START_X, player_draw_y)
 
       resume()
-    } with draw_background(vp, ground, plants, pipes, resume) {
-      pipes.draw(vp)
-      draw_ground(ground)
-      draw_plants(vp.x, plants)
+    } with draw_game_screen(game, pipes, resume) {
+      draw_background(
+        game.world.vp,
+        game.ground_x,
+        game.world.plants(),
+        pipes,
+      )
+
+      game.rocci_anim.draw(
+        game.game_fc,
+        game.world.vp.to_vp(game.rocci.x),
+        game.rocci.y.to_long()
+      )
+
+      draw_score(game.score.current, 68, 4)
 
       resume()
-    } with draw_title_text(resume) {
-      Canvas.text("Rocci Bird!!!", 32, 12, C4)
-      Canvas.text("Click to start!", 24, 72, C4)
-
-      resume()
-    } with draw_game_info(score, resume) {
-      draw_score(score, 68, 4)
-
-      resume()
-    } with draw_game_over_info(score, high_score, resume) {
-      Canvas.rect(16, 52, 136, 32, C1)
-      Canvas.text("Game Over!", 44, 56, C4)
-      Canvas.text("Right to restart", 20, 72, C4)
-      Canvas.text("Art by Luke DeVault", 4, 151, C4)
-      Canvas.rect(66, 2, 28, 12, C1)
-      draw_score(score, 68, 4)
-      Canvas.rect(54, 18, 52, 12, C1)
-      Canvas.text("HS:", 57, 20, C4)
-      draw_score(high_score, 80, 20)
+    } with draw_over_screen(session, over, pipes, resume) {
+      draw_background(
+        over.world.vp,
+        over.ground_x,
+        over.world.plants(),
+        pipes,
+      )
+      over.rocci_anim.draw(session.fc, over.world.vp.to_vp(over.rocci.x), over.rocci.y.to_long())
+      draw_game_over_info(over.last_game_score, session.high_score)
+      over.hiscore_anim.draw(session.fc, 64, 0) if over.new_high
 
       resume()
     } with load_high_score(resume) {
