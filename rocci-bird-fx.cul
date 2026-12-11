@@ -615,16 +615,19 @@ enum Event {
 }
 
 fn on_enter(state: Mode.Title, payload: Object) {
+  let fc = payload.session.fc
+
   payload.upsert('title', {
-    world: World(payload.session.fc),
+    world: World(fc),
     rocci: Player(),
-    rocci_anim: idle_anim(payload.session.fc),
-    start_frame: payload.session.fc,
+    rocci_anim: idle_anim(fc),
+    start_frame: fc,
   })
 }
 
 fn on_enter(state: Mode.Game, payload: Object) {
   let fc = payload.session.fc
+  let title = payload.title
 
   # The original reseeds from the frame count at the moment play begins, so
   # the run feels randomly seeded (players rarely start on the same frame).
@@ -633,7 +636,7 @@ fn on_enter(state: Mode.Game, payload: Object) {
 
   payload.upsert('game', {
     mut game_fc: 0,
-    mut world: payload.title.world,
+    mut world: title.world,
     mut rocci: Player(last_flap_frame: 0),
     mut rocci_anim: flap_anim(0),
     mut last_pipe_scored_idx: -1,
@@ -647,27 +650,29 @@ fn on_enter(state: Mode.Game, payload: Object) {
 }
 
 fn on_enter(state: Mode.Over, payload: Object) {
-  let new_high = payload.game.score.max > payload.session.high_score
+  let fc = payload.session.fc
+  let game = payload.game
+  let new_high = game.score.max > payload.session.high_score
 
   perform save_high_score(payload.session.high_score) if new_high
   perform play_sound("death")
 
   let session = {...payload.session}
-  session.high_score = payload.game.score.max if new_high
+  session.high_score = game.score.max if new_high
 
   payload.upsert('session', session)
   payload.upsert('over', {
-    world: payload.game.world,
+    world: game.world,
     mut rocci: Player(
-      x: payload.game.rocci.x,
-      y: payload.game.rocci.y,
-      vel: payload.game.rocci.vel,
+      x: game.rocci.x,
+      y: game.rocci.y,
+      vel: game.rocci.vel,
     ),
-    rocci_anim: fall_anim(payload.session.fc),
-    last_game_score: payload.game.score.current,
+    rocci_anim: fall_anim(fc),
+    last_game_score: game.score.current,
     new_high: new_high,
-    mut hiscore_anim: hiscore_anim(payload.session.fc),
-    ground_x: payload.game.ground_x,
+    mut hiscore_anim: hiscore_anim(fc),
+    ground_x: game.ground_x,
   })
 }
 
