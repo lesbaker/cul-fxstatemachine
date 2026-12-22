@@ -50,6 +50,22 @@ enum Transaction {
   Stay,
 }
 
+# Calls user code in response to machine events (update, on-entry, on-exit)
+#
+# The handler is a callable expected to be able to have the info it needs to
+# locate the correct user handler. The passed payload will be wrapped in a
+# transaction object that lets the handler change the payload
+# in a controlled manner.
+fn call_machine_event_handler(handler: Function, payload: Object) -> Object {
+  try {
+    let pay_trans = PayloadTransaction.new(payload)
+    handler(pay_trans)
+    pay_trans.commit()
+  } catch {kind: 'DispatchError'} {
+    return {}  # Missing handler is not an error
+  }
+}
+
 class Machine<S> {
   _state: S
   _payload: Object
@@ -63,16 +79,6 @@ class Machine<S> {
     self._payload = {}
   }
 
-  call_handler(handler: Function, to_state: Any, payload: Object) -> Object {
-    try {
-      let pay_trans = PayloadTransaction.new(payload)
-      handler(to_state, payload: pay_trans)
-      pay_trans.commit()
-    } catch {kind: 'DispatchError'} {
-      return {}  # Missing handler is not an error
-    }
-  }
-
   fire(event: Any) {
     let new_state = self._update(self._state, event, self._payload)
 
@@ -84,7 +90,7 @@ class Machine<S> {
   # Unconditionally go to another state
   transition(to_state: S, payload: Object) -> Object {
     self._state = to_state
-    self.call_handler(self._on_enter, to_state, payload)
+    call_machine_event_handler(|pl| self._on_enter(to_state, payload: pl), payload)
   }
 }
 
