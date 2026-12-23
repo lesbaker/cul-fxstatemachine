@@ -7,40 +7,42 @@ enum PayloadOp {
 let PayloadTransaction = {
   new: fn (payload: Object) {
     let deltas = Deque()
-    let payload = payload
+    let {...pl} = payload
     let insert_fn = fn (k, v) -> Nil {
-      throw "cannot add key `{k}` to payload: already exists" if payload.has(k)
+      throw "cannot add key `{k}` to payload: already exists" if pl.has(k)
       deltas.push_back(PayloadOp.Insert(k, v))
       nil
     }
     let modify_fn = fn (k, v) -> Nil {
-      throw "cannot modify key `{k}` in payload: does not exist" if !payload.has(k)
-      deltas.push_back(PayloadOp.Modify(k, v, payload[k]))
+      throw "cannot modify key `{k}` in payload: does not exist" if !pl.has(k)
+      deltas.push_back(PayloadOp.Modify(k, v, pl[k]))
       nil
     }
     let remove_fn = fn (k) -> Nil {
-      throw "cannot remove {k} from payload: does not exist" if !payload.has(k)
-      deltas.push_back(PayloadOp.Delete(k, payload[k]))
+      throw "cannot remove {k} from payload: does not exist" if !pl.has(k)
+      deltas.push_back(PayloadOp.Delete(k, pl[k]))
     }
 
     return {
-      ...payload,
+      data: pl,
       add: insert_fn,
       modify: modify_fn,
       remove: remove_fn,
       upsert: fn (k, v) -> Nil {
-        if (payload.has(k)) { modify_fn(k, v) } else { insert_fn(k, v) }
+        if (pl.has(k)) { modify_fn(k, v) } else { insert_fn(k, v) }
       },
       commit: fn () -> Object {
-        let new_pay = {...payload}
+        let pl_builder = {...pl}
         for delta in deltas {
           match delta {
-            PayloadOp.Insert(key, new_val) => new_pay[key] = new_val,
-            PayloadOp.Modify(key, new_val, old_val) => new_pay[key] = new_val,
+            PayloadOp.Insert(key, new_val) => pl_builder[key] = new_val,
+            PayloadOp.Modify(key, new_val, old_val) => pl_builder[key] = new_val,
             PayloadOp.Delete(key) => println("delete not supported yet"),
           }
         }
-        new_pay
+        #let {...new_payload} = pl_builder
+        #new_payload
+        {...pl_builder}
       },
     }
   }

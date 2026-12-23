@@ -615,7 +615,7 @@ enum Event {
 }
 
 fn on_enter(state: Mode.Title, payload: Object) {
-  let fc = payload.session.fc
+  let fc = payload.data.session.fc
 
   payload.upsert('title', {
     world: World(fc),
@@ -626,8 +626,8 @@ fn on_enter(state: Mode.Title, payload: Object) {
 }
 
 fn on_enter(state: Mode.Game, payload: Object) {
-  let fc = payload.session.fc
-  let title = payload.title
+  let fc = payload.data.session.fc
+  let title = payload.data.title
 
   # The original reseeds from the frame count at the moment play begins, so
   # the run feels randomly seeded (players rarely start on the same frame).
@@ -650,14 +650,14 @@ fn on_enter(state: Mode.Game, payload: Object) {
 }
 
 fn on_enter(state: Mode.Over, payload: Object) {
-  let fc = payload.session.fc
-  let game = payload.game
-  let new_high = game.score.max > payload.session.high_score
+  let fc = payload.data.session.fc
+  let game = payload.data.game
+  let new_high = game.score.max > payload.data.session.high_score
 
-  perform save_high_score(payload.session.high_score) if new_high
+  perform save_high_score(payload.data.session.high_score) if new_high
   perform play_sound("death")
 
-  let session = {...payload.session}
+  let session = {...payload.data.session}
   session.high_score = game.score.max if new_high
 
   payload.upsert('session', session)
