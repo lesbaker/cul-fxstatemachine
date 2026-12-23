@@ -700,7 +700,7 @@ fn update(state: Mode.Title, event: Event.Tick, this: Object) -> Object {
 
   cond {
     Canvas.key('escape') => Mode.Final,
-    this.start_input() => Mode.Game,
+    start_input() => Mode.Game,
     _ => Transaction.Stay,
   }
 }
@@ -788,7 +788,7 @@ fn update(state: Mode.Over, event: Event.Tick, this: Object) -> Object {
 
   cond {
     Canvas.key('escape') => Mode.Final,
-    this.restart_input() => Mode.Title,
+    restart_input() => Mode.Title,
     _ => Transaction.Stay,
   }
 }
