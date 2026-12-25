@@ -676,9 +676,9 @@ fn on_enter(state: Mode.Over, payload: Object) {
   })
 }
 
-fn update(state: Mode.Initial, event: Event.Tick, this: Object) -> Object {
+fn update(state: Mode.Initial, event: Event.Tick, payload: Object) -> Object {
   # Session state, alive across restarts.
-  this.session = {
+  payload.data.session = {
     interactive: IO.stdin_is_terminal(),
     mut high_score: perform load_high_score(),
     mut fc: 0,
@@ -689,14 +689,14 @@ fn update(state: Mode.Initial, event: Event.Tick, this: Object) -> Object {
   Mode.Title
 }
 
-fn update(state: Mode.Title, event: Event.Tick, this: Object) -> Object {
+fn update(state: Mode.Title, event: Event.Tick, payload: Object) -> Object {
   let start_input = fn () {
-    this.session.interactive ? perform get_input_action_held() : true
+    payload.data.session.interactive ? perform get_input_action_held() : true
   }
-  this.session = update_session(this.session)
+  payload.modify('session', update_session(payload.data.session))
   perform clear_screen(C1)
 
-  perform draw_title_screen(this.session, this.title)
+  perform draw_title_screen(payload.data.session, payload.data.title)
 
   cond {
     Canvas.key('escape') => Mode.Final,
@@ -705,23 +705,24 @@ fn update(state: Mode.Title, event: Event.Tick, this: Object) -> Object {
   }
 }
 
-fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object {
+fn update(state: Mode.Game, event: Event.Tick, payload: Object) -> Object {
   let flap_input = fn () {
-    this.session.interactive
+    payload.data.session.interactive
       ? perform get_input_action_held()
-      : this.game.rocci.vel > 0.0 && this.game.rocci.y > 70.0
+      : payload.data.game.rocci.vel > 0.0 && payload.data.game.rocci.y > 70.0
   }
-  this.session = update_session(this.session)
+  payload.modify('session', update_session(payload.data.session))
   perform clear_screen(C1)
 
-  let fc = this.game.game_fc
+  let game = payload.data.game
+  let fc = payload.data.game.game_fc
   mut rocci_anim = nil
   mut last_pipe_scored_idx = nil
   mut score = nil
   let flap_inp_down = flap_input()
-  let flap_pressed = !this.game.last_flap && flap_inp_down
-  let flap: FlapData = if flap_pressed && this.game.rocci.flap_allowed(fc) {
-    rocci_anim = this.game.rocci_anim.reset(fc)
+  let flap_pressed = !game.last_flap && flap_inp_down
+  let flap: FlapData = if flap_pressed && game.rocci.flap_allowed(fc) {
+    rocci_anim = game.rocci_anim.reset(fc)
     FlapData.Happened(fc)
   } else {
     FlapData.NoFlap
@@ -729,62 +730,64 @@ fn update(state: Mode.Game, event: Event.Tick, this: Object) -> Object {
 
   perform play_sound("flap") if type_of(flap) == 'Happened'
 
-  let pipes = PipesOnScreen(this.game.world)
-  let hit = this.game.rocci.collided(pipes.compute_bboxes())
-  let last_pipe_scored_idx = pipes.last_passed(this.game.rocci)
-  let just_scored = last_pipe_scored_idx > this.game.last_pipe_scored_idx
+  let pipes = PipesOnScreen(game.world)
+  let hit = game.rocci.collided(pipes.compute_bboxes())
+  let last_pipe_scored_idx = pipes.last_passed(game.rocci)
+  let just_scored = last_pipe_scored_idx > game.last_pipe_scored_idx
 
   if just_scored {
     let new_score = Math.min(last_pipe_scored_idx + 1, 255)
     score = {
       current: new_score,
-      max: Math.max(new_score, this.game.score.max)
+      max: Math.max(new_score, game.score.max)
     }
     perform play_sound("point")
   }
 
-  perform draw_game_screen(this.game, pipes)
+  perform draw_game_screen(game, pipes)
 
-  this.game = {
-    game_fc: this.game.game_fc + 1,
+  payload.modify('game', {
+    game_fc: game.game_fc + 1,
     last_flap: flap_inp_down,
-    rocci: this.game.rocci.update(flap),
-    ground_x: (this.game.ground_x - 1) % W,
-    rocci_anim: rocci_anim ?? this.game.rocci_anim,
-    world: this.game.world.shift_vp_right(),
-    last_pipe_scored_idx: just_scored ? last_pipe_scored_idx : this.game.last_pipe_scored_idx,
-    score: score ?? this.game.score,
-  }
+    rocci: game.rocci.update(flap),
+    ground_x: (game.ground_x - 1) % W,
+    rocci_anim: rocci_anim ?? game.rocci_anim,
+    world: game.world.shift_vp_right(),
+    last_pipe_scored_idx: just_scored ? last_pipe_scored_idx : game.last_pipe_scored_idx,
+    score: score ?? game.score,
+  })
 
   cond {
     Canvas.key('escape') => Mode.Final,
-    hit || this.game.rocci.y >= 134.0 => Mode.Over,
+    hit || game.rocci.y >= 134.0 => Mode.Over,
     _ => Transaction.Stay,
   }
 }
 
-fn update(state: Mode.Over, event: Event.Tick, this: Object) -> Object {
+fn update(state: Mode.Over, event: Event.Tick, payload: Object) -> Object {
+  let session = payload.data.session
+  let over = payload.data.over
   let restart_input = fn () {
-    return true if !this.session.interactive
+    return true if !session.interactive
     perform get_input_alt_action_held()
   }
-  this.session = update_session(this.session)
+  payload.modify('session', update_session(session))
   perform clear_screen(C1)
 
-  let pipes = PipesOnScreen(this.over.world)
+  let pipes = PipesOnScreen(over.world)
 
-  perform draw_over_screen(this.session, this.over, pipes)
+  perform draw_over_screen(session, over, pipes)
 
-  this.over = {
-    rocci: this.over.rocci.update_over(),
-    world: this.over.world,
-    ground_x: this.over.ground_x,
-    rocci_anim: this.over.rocci_anim,
-    last_game_score: this.over.last_game_score,
-    high_score: this.session.high_score,
-    new_high: this.over.new_high,
-    hiscore_anim: this.over.hiscore_anim,
-  }
+  payload.modify('over', {
+    rocci: over.rocci.update_over(),
+    world: over.world,
+    ground_x: over.ground_x,
+    rocci_anim: over.rocci_anim,
+    last_game_score: over.last_game_score,
+    high_score: session.high_score,
+    new_high: over.new_high,
+    hiscore_anim: over.hiscore_anim,
+  })
 
   cond {
     Canvas.key('escape') => Mode.Final,

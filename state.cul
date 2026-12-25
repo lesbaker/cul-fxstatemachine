@@ -58,13 +58,15 @@ enum Transaction {
 # locate the correct user handler. The passed payload will be wrapped in a
 # transaction object that lets the handler change the payload
 # in a controlled manner.
-fn call_machine_event_handler(handler: Function, payload: Object) -> Object {
+fn call_machine_event_handler(handler: Function, payload: Object) {
   try {
     let pay_trans = PayloadTransaction.new(payload)
-    handler(pay_trans)
-    pay_trans.commit()
+    let new_state = handler(pay_trans)
+    let new_pl = pay_trans.commit()
+    return (new_state, new_pl)
   } catch {kind: 'DispatchError'} {
-    return {}  # Missing handler is not an error
+    # Missing handler is not an error
+    return (Transaction.Stay, {})
   }
 }
 
@@ -82,7 +84,11 @@ class Machine<S> {
   }
 
   fire(event: Any) {
-    let new_state = self._update(self._state, event, self._payload)
+    let (new_state, new_pl) = call_machine_event_handler(
+      |pl| self._update(self._state, event, payload: pl), self._payload
+    )
+
+    self._payload = new_pl
 
     if new_state != Transaction.Stay {
       self._payload = self.transition(new_state, self._payload)
@@ -92,7 +98,10 @@ class Machine<S> {
   # Unconditionally go to another state
   transition(to_state: S, payload: Object) -> Object {
     self._state = to_state
-    call_machine_event_handler(|pl| self._on_enter(to_state, payload: pl), payload)
+    let (_, new_pl) = call_machine_event_handler(
+      |pl| self._on_enter(to_state, payload: pl), payload
+    )
+    new_pl
   }
 }
 
